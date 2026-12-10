@@ -7,6 +7,10 @@ Ejemplo (Colab, GPU T4):
 from __future__ import annotations
 
 import argparse
+import random
+
+import numpy as np
+import torch
 
 from src.data import SPECS, MedImageDataset, build_table, class_weights, get_transforms
 from src.model import ARCHS, build_model
@@ -30,5 +34,9 @@ def parse_args(argv=None):
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--out", default="runs/exp")
     return p.parse_args(argv)
+
+
+def seed_everything(s):
+    random.seed(s); np.random.seed(s); torch.manual_seed(s); torch.cuda.manual_seed_all(s)
 
 
