@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 
 class GradCAM:
@@ -24,4 +25,28 @@ class GradCAM:
 
     def remove(self):
         self._h.remove()
+
+    def __call__(self, x: torch.Tensor, target: int | list[int] | None = None):
+        """x: (B,3,H,W). target: índice de clase (o lista por imagen); None = clase predicha.
+        Devuelve (cams (B,H,W) en [0,1], logits (B,K), targets)."""
+        x = x.requires_grad_(False)
+        with torch.enable_grad():
+            logits = self.model(x)
+            if target is None:
+                tgt = logits.argmax(1)
+            elif isinstance(target, int):
+                tgt = torch.full((len(x),), target, device=x.device)
+            else:
+                tgt = torch.as_tensor(target, device=x.device)
+            self.model.zero_grad(set_to_none=True)
+            # El logit (antes de softmax/sigmoid), como en el paper original.
+            logits.gather(1, tgt.view(-1, 1)).sum().backward()
+        A, G = self._acts.detach(), self._grads.detach()
+        alpha = G.mean(dim=(2, 3), keepdim=True)
+        cam = F.relu((alpha * A).sum(1, keepdim=True))
+        cam = F.interpolate(cam, size=x.shape[-2:], mode="bilinear", align_corners=False)[:, 0]
+        cam = cam - cam.amin(dim=(1, 2), keepdim=True)
+        cam = cam / cam.amax(dim=(1, 2), keepdim=True).clamp(min=1e-8)
+        return cam.cpu().numpy(), logits.detach(), tgt.cpu().numpy()
+
 
