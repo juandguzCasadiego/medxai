@@ -90,6 +90,12 @@ def build_ham10000(root: str, seed: int = 42, val_frac=0.15, test_frac=0.15) -> 
     sgkf = StratifiedGroupKFold(n_splits=n_val, shuffle=True, random_state=seed + 1)
     _, val_rel = next(sgkf.split(rest, rest["label"], groups=rest["lesion_id"]))
     meta.loc[rest.index[val_rel], "split"] = "val"
+    _check_no_group_leak(meta, "lesion_id")
     return meta
+
+
+def _check_no_group_leak(df: pd.DataFrame, group_col: str):
+    g = df.groupby(group_col)["split"].nunique()
+    assert (g == 1).all(), f"Fuga: hay {group_col} en más de un split"
 
 
