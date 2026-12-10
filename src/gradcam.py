@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 import torch.nn.functional as F
+from scipy.stats import spearmanr
 
 
 class GradCAM:
@@ -91,5 +92,29 @@ def deletion_curve(model, x: torch.Tensor, cam: np.ndarray, target: int, multila
     logits = model(torch.cat(batch)).float()
     p = (torch.sigmoid(logits) if multilabel else logits.softmax(1))[:, target].cpu().numpy()
     return fracs, p, float(np.trapezoid(p, fracs) if hasattr(np, "trapezoid") else np.trapz(p, fracs))
+
+
+def randomization_sanity_check(model, x: torch.Tensor, target: int | None = None, seed: int = 0):
+    """Prueba de aleatorización de parámetros (Adebayo et al., NeurIPS 2018).
+    Re-inicializa los pesos de la cabeza y del último bloque del backbone; si el mapa
+    de Grad-CAM NO cambia (Spearman alto), la explicación no depende de lo aprendido.
+    Devuelve la correlación de Spearman (promedio sobre el batch) entre mapas."""
+    g0 = GradCAM(model)
+    cam_tr, _, tgt = g0(x, target)
+    g0.remove()
+    # Copia limpia (deepcopy fallaría por los hooks activos en el modelo original).
+    dev = next(model.parameters()).device
+    rnd = type(model)(model.arch, model.head[-1].out_features, pretrained=False).to(dev).eval()
+    rnd.load_state_dict(model.state_dict())
+    torch.manual_seed(seed)
+    for mod in list(rnd.head.modules()) + list(list(rnd.backbone.children())[-1].modules()):
+        if hasattr(mod, "reset_parameters"):
+            mod.reset_parameters()
+    gc = GradCAM(rnd)
+    cam_rd, _, _ = gc(x, tgt.tolist())
+    gc.remove()
+    rhos = [spearmanr(a.ravel(), b.ravel()).statistic if a.std() > 0 and b.std() > 0 else np.nan
+            for a, b in zip(cam_tr, cam_rd)]
+    return float(np.nanmean(rhos))
 
 
