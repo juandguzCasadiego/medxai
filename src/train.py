@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import random
+import time
 from pathlib import Path
 
 import numpy as np
@@ -73,3 +74,14 @@ def main(argv=None):
     use_amp = device == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
+    # Métrica de selección: AUC macro (ambos datasets): robusta al desbalance.
+    best, bad, hist = -1.0, 0, []
+    for ep in range(1, args.epochs + 1):
+        model.train(); t0 = time.time(); tot, n = 0.0, 0
+        for x, y in dl_tr:
+            x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
+            opt.zero_grad(set_to_none=True)
+            with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=use_amp):
+                loss = crit(model(x), y)
+            scaler.scale(loss).backward(); scaler.step(opt); scaler.update(); sched.step()
+            tot += loss.item() * len(x); n += len(x)
