@@ -40,3 +40,14 @@ class MedNet(nn.Module):
     def forward(self, x):
         return self.head(self.pool(self.backbone(x)))
 
+
+def build_model(arch: str, num_classes: int, pretrained: bool = True) -> MedNet:
+    return MedNet(arch, num_classes, pretrained)
+
+
+def load_checkpoint(path: str, device="cpu"):
+    ckpt = torch.load(path, map_location=device, weights_only=False)
+    cfg = ckpt["config"]
+    model = build_model(cfg["arch"], len(ckpt["classes"]), pretrained=False)
+    model.load_state_dict(ckpt["state_dict"])
+    return model.to(device).eval(), ckpt
