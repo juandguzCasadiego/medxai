@@ -82,7 +82,35 @@ def main(argv=None):
         idx = np.concatenate([rng.choice(ok, min(len(ok), args.n_gallery - n_bad), replace=False),
                               rng.choice(bad, n_bad, replace=False)]).astype(int)
         targets = [int(pred[i]) for i in idx]  # se explica la clase PREDICHA
+    plot_gallery(model, cam, ds, idx, targets, probs, y, classes, spec.multilabel, device,
+                 out / "gradcam_gallery.png")
     cam.remove()
+
+
+def plot_gallery(model, cam, ds, idx, targets, probs, y, classes, multilabel, device, path):
+    cols = 4
+    rows = max(1, int(np.ceil(len(idx) / cols)))
+    fig, axes = plt.subplots(rows, cols * 2, figsize=(cols * 4.2, rows * 2.4))
+    axes = np.atleast_2d(axes)
+    for ax in axes.ravel():
+        ax.axis("off")
+    for j, (i, t) in enumerate(zip(idx, targets)):
+        x = ds[int(i)][0][None].to(device)
+        c, _, _ = cam(x, t)
+        img = denormalize(x[0])
+        r, cc = divmod(j, cols)
+        a0, a1 = axes[r, 2 * cc], axes[r, 2 * cc + 1]
+        a0.imshow(img); a1.imshow(overlay(img, c[0]))
+        if multilabel:
+            true = ", ".join(cl for k, cl in enumerate(classes) if y[i][k] > 0)
+            a0.set_title(f"Real: {true}"[:38], fontsize=7)
+            a1.set_title(f"CAM {classes[t]} p={probs[i][t]:.2f}", fontsize=7)
+        else:
+            ok = "✓" if t == y[i] else "✗"
+            a0.set_title(f"Real: {classes[y[i]]}", fontsize=8)
+            a1.set_title(f"{ok} Pred: {classes[t]} p={probs[i][t]:.2f}", fontsize=8,
+                         color="green" if t == y[i] else "red")
+    plt.tight_layout(); plt.savefig(path, dpi=150); plt.close()
 
 
 def plot_roc(probs, y, classes, multilabel, path):
