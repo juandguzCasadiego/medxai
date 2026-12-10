@@ -19,6 +19,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import torch
+from PIL import Image
 from sklearn.metrics import roc_curve
 from torch.utils.data import DataLoader
 
@@ -99,6 +100,11 @@ def main(argv=None):
         auc_cam.append(a1); auc_rnd.append(a2); curves_c.append(pc); curves_r.append(pr)
         if len(rhos) < 50:
             rhos.append(randomization_sanity_check(model, x, t))
+        if args.masks_dir:
+            mpath = find_mask(args.masks_dir, test_df.loc[i, "path"])
+            if mpath:
+                mk = np.array(Image.open(mpath).convert("L").resize(c[0].shape[::-1], Image.NEAREST))
+                pg.append(pointing_game(c[0], mk)); en.append(energy_in_mask(c[0], mk))
     xai = {
         "n_images": int(n),
         "deletion_auc_gradcam_mean": float(np.mean(auc_cam)),
@@ -106,9 +112,22 @@ def main(argv=None):
         "deletion_gradcam_better_than_random_frac": float(np.mean(np.array(auc_cam) < np.array(auc_rnd))),
         "randomization_spearman_mean": float(np.nanmean(rhos)),
     }
+    if pg:
+        xai.update({"pointing_game_acc": float(np.mean(pg)), "energy_in_mask_mean": float(np.mean(en)),
+                    "n_with_mask": len(pg)})
     (out / "xai_metrics.json").write_text(json.dumps(xai, indent=2))
     print(json.dumps(xai, indent=2))
     cam.remove()
+
+
+# ----------------------------------------------------------------------------
+def find_mask(masks_dir, img_path):
+    stem = Path(img_path).stem
+    for pat in (f"{stem}_segmentation.png", f"{stem}.png", f"{stem}_mask.png"):
+        p = Path(masks_dir) / pat
+        if p.exists():
+            return p
+    return None
 
 
 def plot_gallery(model, cam, ds, idx, targets, probs, y, classes, multilabel, device, path):
