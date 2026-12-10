@@ -27,6 +27,10 @@ class MedNet(nn.Module):
             m = getattr(models, arch)(weights=w)
             self.backbone = nn.Sequential(*list(m.children())[:-2])  # hasta layer4
             feat_dim = m.fc.in_features
+        elif arch == "efficientnet_b0":
+            m = models.efficientnet_b0(weights=w)
+            self.backbone = m.features
+            feat_dim = m.classifier[1].in_features
         else:
             raise ValueError(f"arch debe ser una de {ARCHS}")
         self.arch = arch
