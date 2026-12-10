@@ -7,6 +7,7 @@ Ejemplo (Colab, GPU T4):
 from __future__ import annotations
 
 import argparse
+import json
 import random
 import time
 from pathlib import Path
@@ -17,6 +18,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from src.data import SPECS, MedImageDataset, build_table, class_weights, get_transforms
+from src.metrics import compute_metrics, predict
 from src.model import ARCHS, build_model
 
 
@@ -85,3 +87,17 @@ def main(argv=None):
                 loss = crit(model(x), y)
             scaler.scale(loss).backward(); scaler.step(opt); scaler.update(); sched.step()
             tot += loss.item() * len(x); n += len(x)
+        probs, yv = predict(model, dl_va, device, spec.multilabel)
+        m = compute_metrics(probs, yv, spec.classes, spec.multilabel)
+        row = {"epoch": ep, "train_loss": tot / max(n, 1), "val_macro_auc": m["macro_auc"],
+               "val_bal_acc": m.get("balanced_accuracy", float("nan")), "sec": time.time() - t0}
+        hist.append(row); print(json.dumps({k: round(v, 4) if isinstance(v, float) else v for k, v in row.items()}))
+        if m["macro_auc"] > best:
+            best, bad = m["macro_auc"], 0
+            torch.save({"state_dict": model.state_dict(), "config": vars(args),
+                        "classes": spec.classes, "dataset": args.dataset, "epoch": ep,
+                        "val_metrics": m}, out / "best.pt")
+        else:
+            bad += 1
+            if bad >= args.patience:
+                print(f"Early stopping en época {ep}"); break
