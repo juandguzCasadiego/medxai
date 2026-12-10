@@ -50,3 +50,10 @@ class GradCAM:
         return cam.cpu().numpy(), logits.detach(), tgt.cpu().numpy()
 
 
+def overlay(img: np.ndarray, cam: np.ndarray, alpha: float = 0.45) -> np.ndarray:
+    """img (H,W,3) en [0,1], cam (H,W) en [0,1] -> superposición RGB en [0,1]."""
+    import matplotlib
+    heat = matplotlib.colormaps["jet"](cam)[..., :3]
+    return np.clip((1 - alpha) * img + alpha * heat, 0, 1)
+
+
