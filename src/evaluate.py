@@ -117,6 +117,7 @@ def main(argv=None):
                     "n_with_mask": len(pg)})
     (out / "xai_metrics.json").write_text(json.dumps(xai, indent=2))
     print(json.dumps(xai, indent=2))
+    plot_deletion(f, np.array(curves_c), np.array(curves_r), out / "deletion_curve.png")
     cam.remove()
 
 
@@ -180,6 +181,16 @@ def plot_cm(cm, classes, path):
     plt.xticks(range(len(classes)), classes, rotation=45); plt.yticks(range(len(classes)), classes)
     plt.xlabel("Predicha"); plt.ylabel("Real"); plt.colorbar(fraction=0.046)
     plt.tight_layout(); plt.savefig(path, dpi=150); plt.close()
+
+
+def plot_deletion(f, cc, cr, path):
+    plt.figure(figsize=(4.5, 3.5))
+    for curves, lab in ((cc, "Grad-CAM"), (cr, "Aleatorio")):
+        mu, sd = curves.mean(0), curves.std(0)
+        plt.plot(f, mu, label=f"{lab} (AUC={np.trapezoid(mu, f) if hasattr(np,'trapezoid') else np.trapz(mu,f):.3f})")
+        plt.fill_between(f, mu - sd, mu + sd, alpha=0.15)
+    plt.xlabel("Fracción de píxeles borrados"); plt.ylabel("Probabilidad de la clase")
+    plt.legend(); plt.tight_layout(); plt.savefig(path, dpi=150); plt.close()
 
 
 if __name__ == "__main__":
