@@ -10,6 +10,7 @@ Genera en la carpeta del checkpoint:
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -17,6 +18,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from src.data import SPECS, MedImageDataset, denormalize, get_transforms
+from src.metrics import compute_metrics, predict
 from src.model import load_checkpoint
 
 
@@ -44,6 +46,15 @@ def main(argv=None):
     test_df = table[table.split == "test"].reset_index(drop=True)
     ds = MedImageDataset(test_df, spec, get_transforms(ck["dataset"], cfg["img_size"], False))
     dl = DataLoader(ds, batch_size=args.batch_size, num_workers=args.workers)
+
+    # ---------------- 1) Desempeño ----------------
+    probs, y = predict(model, dl, device, spec.multilabel)
+    m = compute_metrics(probs, y, classes, spec.multilabel)
+    (out / "metrics_test.json").write_text(json.dumps(m, indent=2))
+    pred_df = pd.DataFrame(probs, columns=[f"p_{c}" for c in classes])
+    pred_df.insert(0, "path", test_df["path"])
+    pred_df.to_csv(out / "predictions_test.csv", index=False)
+    print(json.dumps({k: v for k, v in m.items() if k != "confusion_matrix"}, indent=2))
 
 
 if __name__ == "__main__":
