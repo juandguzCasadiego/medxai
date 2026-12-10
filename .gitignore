@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+
+# Datos y resultados (no se suben al repositorio)
+data/
+runs/
+*.pt
+*.zip
