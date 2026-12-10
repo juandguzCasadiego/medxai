@@ -195,3 +195,8 @@ def class_weights(ds: MedImageDataset) -> torch.Tensor:
     return torch.tensor(w / w.mean(), dtype=torch.float32)
 
 
+def denormalize(x: torch.Tensor) -> np.ndarray:
+    """Tensor normalizado (3,H,W) -> imagen float [0,1] (H,W,3) para graficar."""
+    m = torch.tensor(IMAGENET_MEAN).view(3, 1, 1)
+    s = torch.tensor(IMAGENET_STD).view(3, 1, 1)
+    return (x.cpu() * s + m).clamp(0, 1).permute(1, 2, 0).numpy()
