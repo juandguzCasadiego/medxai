@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from src.data import SPECS, MedImageDataset, build_table, class_weights, get_transforms
@@ -61,3 +62,14 @@ def main(argv=None):
     kw = dict(batch_size=args.batch_size, num_workers=args.workers, pin_memory=device == "cuda")
     dl_tr = DataLoader(ds_tr, shuffle=True, drop_last=len(ds_tr) > args.batch_size, **kw)
     dl_va = DataLoader(ds_va, shuffle=False, **kw)
+
+    model = build_model(args.arch, len(spec.classes), pretrained=not args.no_pretrained).to(device)
+    w = None if args.no_class_weights else class_weights(ds_tr).to(device)
+    crit = nn.BCEWithLogitsLoss(pos_weight=w) if spec.multilabel else nn.CrossEntropyLoss(weight=w, label_smoothing=0.05)
+
+    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    steps = args.epochs * max(1, len(dl_tr))
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr, total_steps=steps, pct_start=0.1)
+    use_amp = device == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+
