@@ -23,6 +23,10 @@ class MedNet(nn.Module):
             # y NO in-place para que los hooks de Grad-CAM vean la activación final limpia.
             self.backbone = nn.Sequential(m.features, nn.ReLU(inplace=False))
             feat_dim = m.classifier.in_features
+        elif arch in ("resnet50", "resnet18"):
+            m = getattr(models, arch)(weights=w)
+            self.backbone = nn.Sequential(*list(m.children())[:-2])  # hasta layer4
+            feat_dim = m.fc.in_features
         else:
             raise ValueError(f"arch debe ser una de {ARCHS}")
         self.arch = arch
