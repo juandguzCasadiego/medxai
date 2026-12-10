@@ -13,8 +13,12 @@ import argparse
 import json
 from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import pandas as pd
 import torch
+from sklearn.metrics import roc_curve
 from torch.utils.data import DataLoader
 
 from src.data import SPECS, MedImageDataset, denormalize, get_transforms
@@ -55,6 +59,20 @@ def main(argv=None):
     pred_df.insert(0, "path", test_df["path"])
     pred_df.to_csv(out / "predictions_test.csv", index=False)
     print(json.dumps({k: v for k, v in m.items() if k != "confusion_matrix"}, indent=2))
+    plot_roc(probs, y, classes, spec.multilabel, out / "roc.png")
+
+
+def plot_roc(probs, y, classes, multilabel, path):
+    K = len(classes)
+    Y = y if multilabel else np.eye(K)[y]
+    plt.figure(figsize=(5, 5))
+    for k in range(K):
+        if len(np.unique(Y[:, k])) == 2:
+            fpr, tpr, _ = roc_curve(Y[:, k], probs[:, k])
+            plt.plot(fpr, tpr, lw=1.2, label=classes[k])
+    plt.plot([0, 1], [0, 1], "k--", lw=0.8)
+    plt.xlabel("Tasa de falsos positivos"); plt.ylabel("Sensibilidad")
+    plt.legend(fontsize=6, ncol=2); plt.tight_layout(); plt.savefig(path, dpi=150); plt.close()
 
 
 if __name__ == "__main__":
