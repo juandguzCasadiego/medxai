@@ -123,3 +123,11 @@ def _check_no_group_leak(df: pd.DataFrame, group_col: str):
     assert (g == 1).all(), f"Fuga: hay {group_col} en más de un split"
 
 
+def build_table(dataset: str, root: str, seed: int = 42) -> pd.DataFrame:
+    if dataset == "ham10000":
+        return build_ham10000(root, seed)
+    if dataset == "chestxray14":
+        return build_chestxray14(root, seed)
+    raise ValueError(dataset)
+
+
