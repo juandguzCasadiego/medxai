@@ -13,6 +13,8 @@ import pandas as pd
 from PIL import Image, ImageDraw, ImageFilter
 
 HAM = ["akiec", "bcc", "bkl", "df", "mel", "nv", "vasc"]
+CXR = ["Atelectasis", "Cardiomegaly", "Effusion", "Infiltration", "Mass", "Nodule", "Pneumonia",
+       "Pneumothorax", "Consolidation", "Edema", "Emphysema", "Fibrosis", "Pleural_Thickening", "Hernia"]
 COLORS = [(120, 40, 40), (40, 40, 120), (40, 110, 40), (130, 110, 30), (20, 20, 20), (110, 50, 110), (180, 30, 60)]
 
 
@@ -54,6 +56,24 @@ def main():
         mask.save(Path(a.out) / "ham10000_masks" / f"{iid}_segmentation.png")
         rows.append({"lesion_id": lesion, "image_id": iid, "dx": HAM[k], "k": k})
     pd.DataFrame(rows).drop(columns="k").to_csv(root / "HAM10000_metadata.csv", index=False)
+
+    # ---- ChestX-ray14-like ----
+    root = Path(a.out) / "chestxray14"; (root / "images_001" / "images").mkdir(parents=True, exist_ok=True)
+    rows, test = [], []
+    for i in range(a.n):
+        pid = i // 3
+        img = Image.new("RGB", (S, S), (60, 60, 60)); mask = Image.new("L", (S, S), 0)
+        labs = [CXR[j] for j in range(14) if rng.random() < 0.08]
+        for lab in labs[:2]:
+            blob(img, mask, CXR.index(lab), rng, S)
+        name = f"{i:08d}_000.png"
+        img.convert("L").save(root / "images_001" / "images" / name)
+        rows.append({"Image Index": name, "Finding Labels": "|".join(labs) or "No Finding", "Patient ID": pid})
+        if pid % 5 == 0:
+            test.append(name)
+    pd.DataFrame(rows).to_csv(root / "Data_Entry_2017.csv", index=False)
+    (root / "test_list.txt").write_text("\n".join(test))
+    (root / "train_val_list.txt").write_text("\n".join(r["Image Index"] for r in rows if r["Image Index"] not in set(test)))
     print("listo en", a.out)
 
 
