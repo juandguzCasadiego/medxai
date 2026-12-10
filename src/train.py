@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -101,3 +102,9 @@ def main(argv=None):
             bad += 1
             if bad >= args.patience:
                 print(f"Early stopping en época {ep}"); break
+    pd.DataFrame(hist).to_csv(out / "history.csv", index=False)
+    print(f"Mejor AUC macro en validación: {best:.4f} -> {out/'best.pt'}")
+
+
+if __name__ == "__main__":
+    main()
