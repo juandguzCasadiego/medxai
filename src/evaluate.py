@@ -84,6 +84,30 @@ def main(argv=None):
         targets = [int(pred[i]) for i in idx]  # se explica la clase PREDICHA
     plot_gallery(model, cam, ds, idx, targets, probs, y, classes, spec.multilabel, device,
                  out / "gradcam_gallery.png")
+
+    # ---------------- 3) Métricas de fidelidad ----------------
+    n = min(args.n_xai, len(ds))
+    sub = rng.choice(len(ds), n, replace=False)
+    auc_cam, auc_rnd, rhos, pg, en = [], [], [], [], []
+    curves_c, curves_r = [], []
+    for i in sub:
+        x = ds[i][0][None].to(device)
+        t = int(np.argmax(probs[i]))
+        c, _, _ = cam(x, t)
+        f, pc, a1 = deletion_curve(model, x, c[0], t, spec.multilabel)
+        _, pr, a2 = deletion_curve(model, x, None, t, spec.multilabel, rng=rng)
+        auc_cam.append(a1); auc_rnd.append(a2); curves_c.append(pc); curves_r.append(pr)
+        if len(rhos) < 50:
+            rhos.append(randomization_sanity_check(model, x, t))
+    xai = {
+        "n_images": int(n),
+        "deletion_auc_gradcam_mean": float(np.mean(auc_cam)),
+        "deletion_auc_random_mean": float(np.mean(auc_rnd)),
+        "deletion_gradcam_better_than_random_frac": float(np.mean(np.array(auc_cam) < np.array(auc_rnd))),
+        "randomization_spearman_mean": float(np.nanmean(rhos)),
+    }
+    (out / "xai_metrics.json").write_text(json.dumps(xai, indent=2))
+    print(json.dumps(xai, indent=2))
     cam.remove()
 
 
