@@ -94,6 +94,30 @@ def build_ham10000(root: str, seed: int = 42, val_frac=0.15, test_frac=0.15) -> 
     return meta
 
 
+def build_chestxray14(root: str, seed: int = 42, val_frac=0.1) -> pd.DataFrame:
+    root = Path(root)
+    df = pd.read_csv(root / "Data_Entry_2017.csv")
+    idx = index_images(root)
+    df["path"] = df["Image Index"].map(idx)
+    missing = df["path"].isna().sum()
+    if missing:
+        print(f"[aviso] {missing} imágenes del CSV no se encontraron; se descartan "
+              "(normal si solo descargaste algunos images_XXX.tar.gz).")
+        df = df.dropna(subset=["path"])
+    for c in CXR_CLASSES:
+        df[c] = df["Finding Labels"].str.split("|").apply(lambda ls, c=c: int(c in ls))
+
+    test_list = set((root / "test_list.txt").read_text().split())
+    df["split"] = np.where(df["Image Index"].isin(test_list), "test", "train")
+    tr = df[df.split == "train"]
+    gss = GroupShuffleSplit(n_splits=1, test_size=val_frac, random_state=seed)
+    _, val_rel = next(gss.split(tr, groups=tr["Patient ID"]))
+    df.loc[tr.index[val_rel], "split"] = "val"
+    df = df.reset_index(drop=True)
+    _check_no_group_leak(df, "Patient ID")
+    return df
+
+
 def _check_no_group_leak(df: pd.DataFrame, group_col: str):
     g = df.groupby(group_col)["split"].nunique()
     assert (g == 1).all(), f"Fuga: hay {group_col} en más de un split"
