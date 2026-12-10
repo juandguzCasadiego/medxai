@@ -15,7 +15,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import torch
+from PIL import Image
 from sklearn.model_selection import StratifiedGroupKFold, GroupShuffleSplit
+from torch.utils.data import Dataset
 from torchvision import transforms as T
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
@@ -156,5 +159,27 @@ def get_transforms(dataset: str, img_size: int, train: bool):
             T.ColorJitter(0.1, 0.1),
         ]
     return T.Compose(aug + norm)
+
+
+class MedImageDataset(Dataset):
+    def __init__(self, df: pd.DataFrame, spec: DatasetSpec, transform):
+        self.df = df.reset_index(drop=True)
+        self.spec = spec
+        self.transform = transform
+        if spec.multilabel:
+            self.targets = self.df[spec.classes].values.astype(np.float32)
+        else:
+            self.targets = self.df["label"].values.astype(np.int64)
+
+    def __len__(self):
+        return len(self.df)
+
+    def load_pil(self, i: int) -> Image.Image:
+        return Image.open(self.df.loc[i, "path"]).convert("RGB")
+
+    def __getitem__(self, i):
+        x = self.transform(self.load_pil(i))
+        y = torch.as_tensor(self.targets[i])
+        return x, y
 
 
