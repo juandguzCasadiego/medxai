@@ -16,6 +16,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import torch
 from sklearn.metrics import roc_curve
@@ -60,6 +61,8 @@ def main(argv=None):
     pred_df.to_csv(out / "predictions_test.csv", index=False)
     print(json.dumps({k: v for k, v in m.items() if k != "confusion_matrix"}, indent=2))
     plot_roc(probs, y, classes, spec.multilabel, out / "roc.png")
+    if not spec.multilabel:
+        plot_cm(np.array(m["confusion_matrix"]), classes, out / "confusion_matrix.png")
 
 
 def plot_roc(probs, y, classes, multilabel, path):
@@ -73,6 +76,19 @@ def plot_roc(probs, y, classes, multilabel, path):
     plt.plot([0, 1], [0, 1], "k--", lw=0.8)
     plt.xlabel("Tasa de falsos positivos"); plt.ylabel("Sensibilidad")
     plt.legend(fontsize=6, ncol=2); plt.tight_layout(); plt.savefig(path, dpi=150); plt.close()
+
+
+def plot_cm(cm, classes, path):
+    cmn = cm / cm.sum(1, keepdims=True).clip(min=1)
+    plt.figure(figsize=(5, 4.5))
+    plt.imshow(cmn, cmap="Blues", vmin=0, vmax=1)
+    for i in range(len(classes)):
+        for j in range(len(classes)):
+            plt.text(j, i, f"{cmn[i, j]:.2f}", ha="center", va="center", fontsize=7,
+                     color="white" if cmn[i, j] > 0.5 else "black")
+    plt.xticks(range(len(classes)), classes, rotation=45); plt.yticks(range(len(classes)), classes)
+    plt.xlabel("Predicha"); plt.ylabel("Real"); plt.colorbar(fraction=0.046)
+    plt.tight_layout(); plt.savefig(path, dpi=150); plt.close()
 
 
 if __name__ == "__main__":
