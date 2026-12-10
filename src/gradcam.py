@@ -118,3 +118,12 @@ def randomization_sanity_check(model, x: torch.Tensor, target: int | None = None
     return float(np.nanmean(rhos))
 
 
+def pointing_game(cam: np.ndarray, mask: np.ndarray) -> bool:
+    """Acierto si el máximo del mapa cae dentro de la máscara de la lesión (Zhang et al. 2018)."""
+    i = np.unravel_index(np.argmax(cam), cam.shape)
+    return bool(mask[i] > 0)
+
+
+def energy_in_mask(cam: np.ndarray, mask: np.ndarray) -> float:
+    """Fracción de la 'energía' del mapa que cae dentro de la máscara (energy-based pointing game)."""
+    return float((cam * (mask > 0)).sum() / max(cam.sum(), 1e-8))
