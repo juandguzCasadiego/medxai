@@ -13,6 +13,10 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import StratifiedGroupKFold, GroupShuffleSplit
+
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
@@ -57,5 +61,35 @@ def index_images(root: str | Path, exts=(".jpg", ".jpeg", ".png")) -> dict[str, 
                 idx[f] = p
                 idx[os.path.splitext(f)[0]] = p
     return idx
+
+
+# ----------------------------------------------------------------------------
+# Construcción de tablas (una fila por imagen) con columna `split`
+# ----------------------------------------------------------------------------
+
+def build_ham10000(root: str, seed: int = 42, val_frac=0.15, test_frac=0.15) -> pd.DataFrame:
+    meta = pd.read_csv(Path(root) / "HAM10000_metadata.csv")
+    idx = index_images(root)
+    meta["path"] = meta["image_id"].map(idx)
+    missing = meta["path"].isna().sum()
+    if missing:
+        print(f"[aviso] {missing} imágenes del CSV no se encontraron en disco; se descartan.")
+        meta = meta.dropna(subset=["path"])
+    meta["label"] = meta["dx"].map({c: i for i, c in enumerate(HAM_CLASSES)})
+
+    # Split estratificado por clase y agrupado por lesión.
+    meta = meta.reset_index(drop=True)
+    meta["split"] = "train"
+    n_test = max(2, round(1 / test_frac))
+    sgkf = StratifiedGroupKFold(n_splits=n_test, shuffle=True, random_state=seed)
+    _, test_idx = next(sgkf.split(meta, meta["label"], groups=meta["lesion_id"]))
+    meta.loc[test_idx, "split"] = "test"
+
+    rest = meta[meta.split == "train"]
+    n_val = max(2, round((1 - test_frac) / val_frac))
+    sgkf = StratifiedGroupKFold(n_splits=n_val, shuffle=True, random_state=seed + 1)
+    _, val_rel = next(sgkf.split(rest, rest["label"], groups=rest["lesion_id"]))
+    meta.loc[rest.index[val_rel], "split"] = "val"
+    return meta
 
 
