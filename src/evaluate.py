@@ -23,6 +23,8 @@ from sklearn.metrics import roc_curve
 from torch.utils.data import DataLoader
 
 from src.data import SPECS, MedImageDataset, denormalize, get_transforms
+from src.gradcam import (GradCAM, deletion_curve, energy_in_mask, overlay, pointing_game,
+                         randomization_sanity_check)
 from src.metrics import compute_metrics, predict
 from src.model import load_checkpoint
 
@@ -63,6 +65,24 @@ def main(argv=None):
     plot_roc(probs, y, classes, spec.multilabel, out / "roc.png")
     if not spec.multilabel:
         plot_cm(np.array(m["confusion_matrix"]), classes, out / "confusion_matrix.png")
+
+    # ---------------- 2) Galería Grad-CAM ----------------
+    cam = GradCAM(model)
+    rng = np.random.default_rng(0)
+    if spec.multilabel:
+        # imágenes con al menos un hallazgo; se explica la clase positiva con mayor probabilidad
+        cand = np.where(y.sum(1) > 0)[0]
+        idx = rng.choice(cand, min(args.n_gallery, len(cand)), replace=False)
+        targets = [int(np.argmax(np.where(y[i] > 0, probs[i], -1))) for i in idx]
+    else:
+        # mitad aciertos, mitad errores, priorizando clases minoritarias
+        pred = probs.argmax(1)
+        ok, bad = np.where(pred == y)[0], np.where(pred != y)[0]
+        n_bad = min(len(bad), args.n_gallery // 2)
+        idx = np.concatenate([rng.choice(ok, min(len(ok), args.n_gallery - n_bad), replace=False),
+                              rng.choice(bad, n_bad, replace=False)]).astype(int)
+        targets = [int(pred[i]) for i in idx]  # se explica la clase PREDICHA
+    cam.remove()
 
 
 def plot_roc(probs, y, classes, multilabel, path):
