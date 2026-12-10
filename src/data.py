@@ -9,6 +9,8 @@ Puntos metodológicos clave:
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
@@ -22,3 +24,23 @@ HAM_NAMES = {
     "nv": "Nevo melanocítico",
     "vasc": "Lesión vascular",
 }
+CXR_CLASSES = [
+    "Atelectasis", "Cardiomegaly", "Effusion", "Infiltration", "Mass", "Nodule",
+    "Pneumonia", "Pneumothorax", "Consolidation", "Edema", "Emphysema",
+    "Fibrosis", "Pleural_Thickening", "Hernia",
+]
+
+
+@dataclass
+class DatasetSpec:
+    name: str
+    classes: list[str]
+    multilabel: bool  # True: sigmoid + BCE (CXR). False: softmax + CE (HAM)
+
+
+SPECS = {
+    "ham10000": DatasetSpec("ham10000", HAM_CLASSES, multilabel=False),
+    "chestxray14": DatasetSpec("chestxray14", CXR_CLASSES, multilabel=True),
+}
+
+
