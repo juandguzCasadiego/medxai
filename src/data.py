@@ -183,3 +183,15 @@ class MedImageDataset(Dataset):
         return x, y
 
 
+def class_weights(ds: MedImageDataset) -> torch.Tensor:
+    """Multiclase: pesos inversos a la frecuencia (normalizados a media 1).
+    Multilabel: pos_weight = negativos / positivos por clase."""
+    t = ds.targets
+    if ds.spec.multilabel:
+        pos = t.sum(0).clip(min=1)
+        return torch.tensor((len(t) - pos) / pos, dtype=torch.float32)
+    counts = np.bincount(t, minlength=len(ds.spec.classes)).clip(min=1)
+    w = len(t) / (len(counts) * counts)
+    return torch.tensor(w / w.mean(), dtype=torch.float32)
+
+
