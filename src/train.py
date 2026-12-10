@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import argparse
 import random
+from pathlib import Path
 
 import numpy as np
 import torch
+from torch.utils.data import DataLoader
 
 from src.data import SPECS, MedImageDataset, build_table, class_weights, get_transforms
 from src.model import ARCHS, build_model
@@ -40,3 +42,22 @@ def seed_everything(s):
     random.seed(s); np.random.seed(s); torch.manual_seed(s); torch.cuda.manual_seed_all(s)
 
 
+def main(argv=None):
+    args = parse_args(argv)
+    seed_everything(args.seed)
+    out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    spec = SPECS[args.dataset]
+
+    table = build_table(args.dataset, args.data_root, args.seed)
+    table.to_csv(out / "splits.csv", index=False)
+    tr_df = table[table.split == "train"]
+    if args.max_train and len(tr_df) > args.max_train:
+        tr_df = tr_df.sample(args.max_train, random_state=args.seed)
+    print({s: int((table.split == s).sum()) for s in ["train", "val", "test"]}, "| train usado:", len(tr_df))
+
+    ds_tr = MedImageDataset(tr_df, spec, get_transforms(args.dataset, args.img_size, True))
+    ds_va = MedImageDataset(table[table.split == "val"], spec, get_transforms(args.dataset, args.img_size, False))
+    kw = dict(batch_size=args.batch_size, num_workers=args.workers, pin_memory=device == "cuda")
+    dl_tr = DataLoader(ds_tr, shuffle=True, drop_last=len(ds_tr) > args.batch_size, **kw)
+    dl_va = DataLoader(ds_va, shuffle=False, **kw)
