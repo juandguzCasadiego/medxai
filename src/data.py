@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold, GroupShuffleSplit
+from torchvision import transforms as T
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
@@ -129,5 +130,31 @@ def build_table(dataset: str, root: str, seed: int = 42) -> pd.DataFrame:
     if dataset == "chestxray14":
         return build_chestxray14(root, seed)
     raise ValueError(dataset)
+
+
+# ----------------------------------------------------------------------------
+# Transformaciones y Dataset
+# ----------------------------------------------------------------------------
+
+def get_transforms(dataset: str, img_size: int, train: bool):
+    norm = [T.ToTensor(), T.Normalize(IMAGENET_MEAN, IMAGENET_STD)]
+    if not train:
+        return T.Compose([T.Resize((img_size, img_size))] + norm)
+    if dataset == "ham10000":
+        # Dermatoscopia: la orientación no tiene significado clínico -> flips y rotaciones libres.
+        aug = [
+            T.RandomResizedCrop(img_size, scale=(0.7, 1.0)),
+            T.RandomHorizontalFlip(), T.RandomVerticalFlip(),
+            T.RandomRotation(30),
+            T.ColorJitter(0.15, 0.15, 0.1, 0.02),
+        ]
+    else:
+        # Radiografía: NO voltear horizontalmente (el corazón está a la izquierda).
+        aug = [
+            T.Resize((img_size, img_size)),
+            T.RandomAffine(degrees=7, translate=(0.04, 0.04), scale=(0.95, 1.05)),
+            T.ColorJitter(0.1, 0.1),
+        ]
+    return T.Compose(aug + norm)
 
 
