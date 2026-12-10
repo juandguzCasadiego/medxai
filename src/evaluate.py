@@ -10,6 +10,14 @@ Genera en la carpeta del checkpoint:
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
+
+import pandas as pd
+import torch
+from torch.utils.data import DataLoader
+
+from src.data import SPECS, MedImageDataset, denormalize, get_transforms
+from src.model import load_checkpoint
 
 
 def parse_args(argv=None):
@@ -24,3 +32,19 @@ def parse_args(argv=None):
     return p.parse_args(argv)
 
 
+def main(argv=None):
+    args = parse_args(argv)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model, ck = load_checkpoint(args.ckpt, device)
+    cfg, out = ck["config"], Path(args.ckpt).parent
+    spec, classes = SPECS[ck["dataset"]], ck["classes"]
+    table = pd.read_csv(out / "splits.csv")
+    if args.data_root and args.data_root != cfg["data_root"]:
+        table["path"] = table["path"].str.replace(cfg["data_root"], args.data_root, regex=False)
+    test_df = table[table.split == "test"].reset_index(drop=True)
+    ds = MedImageDataset(test_df, spec, get_transforms(ck["dataset"], cfg["img_size"], False))
+    dl = DataLoader(ds, batch_size=args.batch_size, num_workers=args.workers)
+
+
+if __name__ == "__main__":
+    main()
