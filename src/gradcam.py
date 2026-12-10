@@ -57,3 +57,39 @@ def overlay(img: np.ndarray, cam: np.ndarray, alpha: float = 0.45) -> np.ndarray
     return np.clip((1 - alpha) * img + alpha * heat, 0, 1)
 
 
+# ----------------------------------------------------------------------------
+# Métricas de fidelidad / confiabilidad de la explicación
+# ----------------------------------------------------------------------------
+
+@torch.no_grad()
+def deletion_curve(model, x: torch.Tensor, cam: np.ndarray, target: int, multilabel: bool,
+                   steps: int = 20, baseline: str = "blur", rng: np.random.Generator | None = None):
+    """Métrica de borrado (Petsiuk et al., RISE 2018): se van reemplazando los píxeles más
+    importantes según el mapa y se mide la probabilidad de la clase. Un mapa fiel hace que la
+    probabilidad caiga rápido -> AUC baja. Si cam es None se usa un orden aleatorio (línea base).
+    x: (1,3,H,W). Devuelve (fracciones, probabilidades, AUC)."""
+    H, W = x.shape[-2:]
+    if baseline == "blur":
+        k = max(3, (H // 8) | 1)
+        base = torch.from_numpy(
+            __import__("cv2").GaussianBlur(x[0].permute(1, 2, 0).cpu().numpy(), (k, k), 0)
+        ).permute(2, 0, 1)[None].to(x.device)
+    else:
+        base = torch.zeros_like(x)
+    if cam is None:
+        rng = rng or np.random.default_rng(0)
+        order = rng.permutation(H * W)
+    else:
+        order = np.argsort(-cam.reshape(-1), kind="stable")
+    fracs = np.linspace(0, 1, steps + 1)
+    batch = []
+    for f in fracs:
+        m = torch.zeros(H * W, device=x.device)
+        m[torch.as_tensor(order[: int(f * H * W)], device=x.device)] = 1
+        m = m.view(1, 1, H, W)
+        batch.append(x * (1 - m) + base * m)
+    logits = model(torch.cat(batch)).float()
+    p = (torch.sigmoid(logits) if multilabel else logits.softmax(1))[:, target].cpu().numpy()
+    return fracs, p, float(np.trapezoid(p, fracs) if hasattr(np, "trapezoid") else np.trapz(p, fracs))
+
+
